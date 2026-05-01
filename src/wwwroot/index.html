@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tunnel Canary</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="/css/site.css" rel="stylesheet">
+    <style>
+        @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .pulse-dot { animation: pulse-dot 1.5s ease-in-out infinite; }
+        @keyframes slide-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+        .slide-in { animation: slide-in 0.2s ease-out; }
+button { cursor: pointer; }
+        .tab-btn { padding: 0.5rem 0.75rem; color: #9ca3af; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s; }
+        .tab-btn:hover { color: #374151; border-bottom-color: #d1d5db; }
+        .tab-active { color: #111827 !important; border-bottom-color: #111827 !important; }
+    </style>
+</head>
+<body class="bg-white text-gray-800 text-xs min-h-screen">
+    <div id="app" class="max-w-6xl mx-auto px-4 py-8">
+        <header class="mb-8 flex items-center gap-3">
+            <div>
+                <h1 class="text-base text-gray-900 flex items-center gap-3">
+                    Tunnel Canary
+                </h1>
+
+            </div>
+        </header>
+
+        <nav class="flex gap-1 mb-6 border-b border-gray-200" role="tablist">
+            <button onclick="showTab('dashboard')" id="tab-dashboard" class="tab-btn tab-active" role="tab" aria-selected="true" aria-controls="section-dashboard">Dashboard</button>
+            <button onclick="showTab('config')" id="tab-config" class="tab-btn" role="tab" aria-selected="false" aria-controls="section-config">Configuration</button>
+            <button onclick="showTab('notifications')" id="tab-notifications" class="tab-btn" role="tab" aria-selected="false" aria-controls="section-notifications">Notifications</button>
+        </nav>
+
+        <!-- Dashboard -->
+        <section id="section-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+            <!-- Status Banner -->
+            <div id="status-banner" class="mb-6 rounded-lg p-4 border border-gray-200 bg-gray-50 flex items-center gap-3">
+                <span id="stage-dot" class="inline-block w-3 h-3 rounded-full bg-gray-400 pulse-dot"></span>
+                <span id="stage-name" class="text-gray-900">Idle</span>
+                <span id="stage-detail" class="text-gray-500"></span>
+            </div>
+
+            <!-- Status -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Docker Socket</div>
+                    <div id="status-docker">-</div>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Network Container</div>
+                    <div id="status-container">-</div>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Last Check</div>
+                    <div id="status-last-check">-</div>
+                </div>
+            </div>
+
+            <!-- Peer Table -->
+            <div id="peer-section" class="mb-6 hidden">
+                <h3 class="text-xs text-gray-500 uppercase tracking-wide mb-3">Peers</h3>
+                <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="border-b border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide">
+                                <th class="px-4 py-2.5">Name</th>
+                                <th class="px-4 py-2.5">System ID</th>
+                                <th class="px-4 py-2.5">Type</th>
+                                <th class="px-4 py-2.5">Status</th>
+                                <th class="px-4 py-2.5">Tunnel</th>
+                                <th class="px-4 py-2.5 text-right">RTT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="peer-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Latest Result -->
+            <div id="latest-result" class="hidden mb-6">
+                <h3 class="text-xs text-gray-500 uppercase tracking-wide mb-3">Latest Result</h3>
+                <div id="latest-result-content" class="bg-gray-50 rounded-lg p-5 border border-gray-200"></div>
+            </div>
+
+            <!-- Log Panel -->
+            <div class="mb-6">
+                <h3 class="text-xs text-gray-500 uppercase tracking-wide mb-3">Activity Log</h3>
+                <div id="log-lines" class="text-xs space-y-2"></div>
+            </div>
+        </section>
+
+        <!-- Configuration -->
+        <section id="section-config" class="hidden" role="tabpanel" aria-labelledby="tab-config">
+            <h2 class="mb-4">Monitoring Exclusions</h2>
+            <div class="bg-gray-50 rounded-lg p-5 border border-gray-200 space-y-4">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Excluded System IDs</label>
+                    <p class="text-xs text-gray-500 mb-2">All peers are monitored by default. Type a system ID and press Enter or Space to exclude it.</p>
+                    <div id="tag-container" class="flex flex-wrap gap-2 bg-white border border-gray-300 rounded px-3 py-2 min-h-[42px] cursor-text hover:border-gray-400 focus-within:border-gray-500 transition-colors" onclick="document.getElementById('tag-input').focus()">
+                        <input type="text" id="tag-input"
+                            class="bg-transparent border-none outline-none text-gray-900 flex-1 min-w-[200px] placeholder-gray-400 font-mono"
+                            placeholder=""
+                            onkeydown="handleTagKeydown(event)">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Notifications -->
+        <section id="section-notifications" class="hidden" role="tabpanel" aria-labelledby="tab-notifications">
+            <div class="flex items-center justify-between mb-4">
+                <h2>Notification Channels</h2>
+                <div class="flex gap-2">
+                    <button onclick="testNotifications()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg border border-gray-200 transition-colors">
+                        Send Test
+                    </button>
+                    <button onclick="showAddChannel()" class="bg-gray-900 hover:bg-gray-800 text-white px-3 py-1.5 rounded-lg transition-colors">
+                        Add Channel
+                    </button>
+                </div>
+            </div>
+
+            <div id="channels-list" class="space-y-3"></div>
+            <p id="channels-empty" class="text-gray-500 hidden">No notification channels configured.</p>
+
+            <div id="add-channel-form" class="hidden bg-gray-50 rounded-lg p-5 border border-gray-200 mt-4">
+                <h3 class="mb-3">Add Notification Channel</h3>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Type</label>
+                        <select id="new-channel-type" onchange="toggleChannelFields()" class="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 hover:border-gray-400 transition-colors">
+                            <option value="Slack">Slack</option>
+                            <option value="Pushover">Pushover</option>
+                            <option value="Ntfy">Ntfy</option>
+                        </select>
+                    </div>
+                    <div id="slack-fields">
+                        <label class="block text-xs text-gray-500 mb-1">Webhook URL</label>
+                        <input type="url" id="new-slack-url" class="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900" placeholder="https://hooks.slack.com/services/...">
+                    </div>
+                    <div id="pushover-fields" class="hidden space-y-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">API Token</label>
+                            <input type="text" id="new-pushover-token" class="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 hover:border-gray-400 transition-colors">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">User Key</label>
+                            <input type="text" id="new-pushover-user" class="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 hover:border-gray-400 transition-colors">
+                        </div>
+                    </div>
+                    <div id="ntfy-fields" class="hidden">
+                        <label class="block text-xs text-gray-500 mb-1">Topic</label>
+                        <input type="text" id="new-ntfy-topic" class="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 hover:border-gray-400 transition-colors" placeholder="my-tunnel-canary-alerts">
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="addChannel()" class="bg-gray-900 hover:bg-gray-800 text-white px-4 py-2 rounded-lg font-medium transition-colors">Add</button>
+                        <button onclick="hideAddChannel()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg border border-gray-200 transition-colors">Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div id="connection-lost" class="fixed top-0 left-0 right-0 z-50 hidden bg-red-50 text-red-700 text-center py-2 border-b border-red-200">Connection lost — retrying...</div>
+    <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-lg font-medium shadow-lg slide-in"></div>
+
+    <script>
+        let currentTab = 'dashboard';
+        let eventSource = null;
+        let excludedTags = [];
+
+        let lastCheckCount = -1;
+        let lastCheckTime = null;
+        let lastCheckSuccess = null;
+        let lastCheckLevel = null;
+
+        const stageColors = {
+            Idle: 'bg-gray-400',
+            Starting: 'bg-gray-900',
+            WaitingForContainer: 'bg-gray-900',
+            Monitoring: 'bg-gray-900',
+            Evaluating: 'bg-gray-900',
+            Stopping: 'bg-gray-900',
+            Paused: 'bg-gray-400'
+        };
+
+        const stageLabels = {
+            Idle: 'Idle',
+            Starting: 'Starting',
+            WaitingForContainer: 'Waiting for Network Container',
+            Monitoring: 'Monitoring',
+            Evaluating: 'Evaluating',
+            Stopping: 'Stopping',
+            Paused: 'Paused'
+        };
+
+        function showTab(name) {
+            currentTab = name;
+            document.querySelectorAll('[id^="section-"]').forEach(s => s.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('tab-active');
+                b.setAttribute('aria-selected', 'false');
+            });
+            document.getElementById('section-' + name).classList.remove('hidden');
+            const tab = document.getElementById('tab-' + name);
+            tab.classList.add('tab-active');
+            tab.setAttribute('aria-selected', 'true');
+
+            if (name === 'dashboard') { loadDashboard(); }
+            if (name === 'config') loadConfig();
+            if (name === 'notifications') loadChannels();
+        }
+
+        async function api(method, path, body) {
+            try {
+                const opts = { method, headers: { 'Content-Type': 'application/json' } };
+                if (body) opts.body = JSON.stringify(body);
+                const res = await fetch(path, opts);
+                if (res.status === 204) return null;
+                return res.ok ? await res.json() : null;
+            } catch {
+                return null;
+            }
+        }
+
+        async function apiWrite(method, path, body) {
+            try {
+                const opts = { method, headers: { 'Content-Type': 'application/json' } };
+                if (body) opts.body = JSON.stringify(body);
+                const res = await fetch(path, opts);
+                if (res.status === 204) return { ok: true };
+                if (res.ok) return { ok: true, data: await res.json() };
+                const text = await res.text();
+                showToast(text || 'Request failed (' + res.status + ')', false);
+                return { ok: false };
+            } catch {
+                showToast('Network error', false);
+                return { ok: false };
+            }
+        }
+
+        function showToast(message, success = true) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg font-medium shadow-lg slide-in '
+                + (success ? 'bg-gray-900 text-white border border-gray-900' : 'bg-red-50 text-red-700 border border-red-200');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // ── Status Stream ──
+
+        function connectStream() {
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            eventSource = new EventSource('/api/status/stream');
+
+            eventSource.addEventListener('status', (e) => {
+                const data = JSON.parse(e.data);
+                document.getElementById('connection-lost').classList.add('hidden');
+                applyStatus(data);
+            });
+
+            eventSource.onerror = () => {
+                document.getElementById('connection-lost').classList.remove('hidden');
+            };
+        }
+
+        function applyStatus(data) {
+            const stage = data.stage || 'Idle';
+            const dot = document.getElementById('stage-dot');
+
+            Object.values(stageColors).forEach(c => dot.classList.remove(c));
+            dot.classList.add(stageColors[stage] || 'bg-gray-400');
+
+            if (stage === 'Idle' || stage === 'Paused') {
+                dot.classList.remove('pulse-dot');
+            } else {
+                dot.classList.add('pulse-dot');
+            }
+
+            document.getElementById('stage-name').textContent = stageLabels[stage] || stage;
+            document.getElementById('stage-detail').textContent = data.stageDetail ? '— ' + data.stageDetail : '';
+
+            if (data.checkCount !== lastCheckCount) {
+                lastCheckCount = data.checkCount;
+                loadDashboard();
+            }
+
+            if (lastCheckTime) {
+                renderLastCheck();
+            }
+
+            updatePeers(data.peers || []);
+            updateLogs(data.recentLogs || []);
+
+            const checking = stage !== 'Paused' && stage !== 'Idle';
+            document.getElementById('peer-section').classList.toggle('opacity-50', !checking);
+            document.getElementById('latest-result').classList.toggle('opacity-50', checking);
+        }
+
+        function setCell(cell, text, cls) {
+            if (cell.textContent !== text) cell.textContent = text;
+            if (cell.className !== cls) cell.className = cls;
+        }
+
+        function ensureCells(row) {
+            if (row.children.length === 0) {
+                for (let i = 0; i < 6; i++) row.appendChild(document.createElement('td'));
+            }
+        }
+
+        function updatePeers(peers) {
+            const peerSection = document.getElementById('peer-section');
+            const tbody = document.getElementById('peer-tbody');
+
+            if (peers.length === 0) {
+                peerSection.classList.add('hidden');
+                return;
+            }
+
+            peerSection.classList.remove('hidden');
+
+            const existingRows = new Map();
+            for (const row of tbody.querySelectorAll('tr[data-sid]')) {
+                existingRows.set(row.dataset.sid, row);
+            }
+
+            const seen = new Set();
+
+            for (const p of peers) {
+                seen.add(p.systemId);
+                let row = existingRows.get(p.systemId);
+
+                if (!row) {
+                    row = document.createElement('tr');
+                    row.dataset.sid = p.systemId;
+                    tbody.appendChild(row);
+                }
+
+                ensureCells(row);
+
+                const excluded = p.excluded;
+                const isOk = p.connected || p.state === 'Subscribing' || p.state === 'Connecting';
+                const rowClass = excluded ? 'opacity-50' : (isOk ? '' : 'bg-red-50');
+                const statusColor = excluded ? 'text-gray-400' : (p.connected ? 'text-gray-900' : p.state === 'Disconnected' ? 'text-red-600' : 'text-amber-600');
+                const typeText = excluded ? 'Monitoring Excluded' : p.type;
+                const tunnelText = p.endpoint ? p.endpoint + (p.relayed ? ' [R]' : '') : '-';
+                const rttText = p.connected && p.roundTripTime > 0 ? p.roundTripTime.toFixed(1) + 'ms' : '-';
+
+                const rowCls = 'border-b border-gray-100 hover:bg-gray-50 ' + rowClass;
+                if (row.className !== rowCls) row.className = rowCls;
+
+                setCell(row.children[0], p.name, 'px-4 py-2');
+                setCell(row.children[1], p.systemId, 'px-4 py-2 font-mono text-xs text-gray-500');
+                setCell(row.children[2], typeText, 'px-4 py-2');
+                setCell(row.children[3], p.state, 'px-4 py-2 ' + statusColor);
+                setCell(row.children[4], tunnelText, 'px-4 py-2 text-gray-500');
+                setCell(row.children[5], rttText, 'px-4 py-2 text-right text-gray-500');
+            }
+
+            for (const [sid, row] of existingRows) {
+                if (!seen.has(sid)) {
+                    row.remove();
+                }
+            }
+        }
+
+        let lastRenderedLogTs = null;
+
+        function updateLogs(logs) {
+            const container = document.getElementById('log-lines');
+
+            const reversed = [...logs].reverse();
+
+            if (lastRenderedLogTs === null) {
+                container.innerHTML = reversed.map(l => {
+                    const d = new Date(l.timestamp);
+                    const ts = fmtDateTime(d, { seconds: true });
+                    return `<div class="flex"><span class="text-gray-400 shrink-0 mr-3">[${esc(ts)}]</span><span>${esc(l.message)}</span></div>`;
+                }).join('');
+            } else {
+                const newEntries = reversed.filter(l => l.timestamp > lastRenderedLogTs);
+                for (let i = newEntries.length - 1; i >= 0; i--) {
+                    const l = newEntries[i];
+                    const d = new Date(l.timestamp);
+                    const ts = fmtDateTime(d, { seconds: true });
+                    const div = document.createElement('div');
+                    div.className = 'flex';
+                    const span1 = document.createElement('span');
+                    span1.className = 'text-gray-400 shrink-0 mr-3';
+                    span1.textContent = '[' + ts + ']';
+                    const span2 = document.createElement('span');
+                    span2.textContent = l.message;
+                    div.appendChild(span1);
+                    div.appendChild(span2);
+                    container.insertBefore(div, container.firstChild);
+                }
+                while (container.children.length > 50) container.removeChild(container.lastChild);
+            }
+
+            if (reversed.length > 0) lastRenderedLogTs = reversed[0].timestamp;
+        }
+
+        function resultLevel(r) {
+            if (r.error || !r.discoveryServiceConnected) return 'Down';
+            if (r.success) return 'Healthy';
+            return 'Degraded';
+        }
+
+        function renderLastCheck() {
+            const el = document.getElementById('status-last-check');
+            const label = lastCheckLevel || (lastCheckSuccess ? 'Healthy' : 'Down');
+            const color = label === 'Healthy' ? 'text-gray-900' : label === 'Degraded' ? 'text-amber-600' : 'text-red-600';
+            el.textContent = label + ' — ' + fmtDateTime(lastCheckTime, { year: true }) + ' (' + timeAgo(lastCheckTime) + ')';
+            el.className = color;
+        }
+
+        // ── Dashboard ──
+
+        async function loadDashboard() {
+            const status = await api('GET', '/api/status');
+            if (status) {
+                const dockerEl = document.getElementById('status-docker');
+                dockerEl.textContent = status.dockerReachable ? 'Reachable' : 'Unreachable';
+                dockerEl.className = status.dockerReachable ? 'text-gray-900' : 'text-red-600';
+
+                document.getElementById('status-container').textContent = status.containerState || (status.dockerReachable ? 'Not found' : 'Docker unreachable');
+
+                if (status.lastCheckTime) {
+                    lastCheckTime = new Date(status.lastCheckTime);
+                    lastCheckSuccess = status.lastCheckSuccess;
+                    renderLastCheck();
+                }
+            }
+
+            const latest = await api('GET', '/api/results/latest');
+            const el = document.getElementById('latest-result');
+            if (latest) {
+                lastCheckLevel = resultLevel(latest);
+                el.classList.remove('hidden');
+                document.getElementById('latest-result-content').innerHTML = renderResult(latest);
+                renderLastCheck();
+            } else {
+                el.classList.add('hidden');
+            }
+        }
+
+        const severityNames = { 0: 'Info', 1: 'Warning', 2: 'Critical' };
+
+        function renderResult(r) {
+            const level = resultLevel(r);
+            const levelColor = level === 'Healthy' ? 'text-gray-700' : level === 'Degraded' ? 'text-amber-600' : 'text-red-600';
+
+            const resultValue = r.error
+                ? `<span class="text-red-600">${esc(r.error)}</span>`
+                : `<span class="${levelColor}">${level}</span>`;
+
+            const rows = [
+                ['Result', resultValue],
+                ['Time', esc(fmtDateTime(new Date(r.timestamp), { year: true }))],
+                ['Discovery Service', r.error ? '—' : esc(r.discoveryServiceConnected ? 'Up' : 'Down')],
+                ['Peers', r.error ? '—' : esc(r.connectedPeerCount + '/' + r.totalPeerCount + ' up')],
+            ];
+            if (r.notificationSent) rows.push(['Notification', 'Sent']);
+
+            if (r.findings && r.findings.length > 0) {
+                for (const f of r.findings) {
+                    if (r.error && f.message && f.message.includes(r.error)) continue;
+                    const sev = severityNames[f.severity] || f.severity;
+                    const color = f.severity === 2 || sev === 'Critical' ? 'text-red-600' : f.severity === 1 || sev === 'Warning' ? 'text-amber-600' : 'text-gray-700';
+                    const ts = f.timestamp ? fmtDateTime(new Date(f.timestamp), { seconds: true }) + ' — ' : '';
+                    rows.push([sev, `<span class="${color}">${esc(ts)}${esc(f.message)}</span>`]);
+                }
+            }
+
+            let html = '<table>';
+            for (const [label, value] of rows) {
+                html += `<tr>
+                    <td class="pr-4 py-1 text-gray-400">${label}</td>
+                    <td class="py-1 text-gray-700">${value}</td>
+                </tr>`;
+            }
+            html += '</table>';
+
+            return html;
+        }
+
+        // ── Configuration ──
+
+        async function loadConfig() {
+            const ids = await api('GET', '/api/config/excluded');
+            if (!ids) return;
+
+            excludedTags = ids;
+            renderTags();
+        }
+
+        async function syncExclusions() {
+            await apiWrite('PUT', '/api/config/excluded', excludedTags);
+        }
+
+        // ── Tag Input ──
+
+        function handleTagKeydown(e) {
+            const input = e.target;
+            const val = input.value.trim();
+
+            if ((e.key === 'Enter' || e.key === ' ') && val) {
+                e.preventDefault();
+                addTag(val);
+                input.value = '';
+            }
+
+            if (e.key === 'Backspace' && !input.value && excludedTags.length > 0) {
+                excludedTags.pop();
+                renderTags();
+                syncExclusions();
+            }
+        }
+
+        function addTag(id) {
+            const clean = id.replace(/\s/g, '');
+            if (!clean || excludedTags.includes(clean)) return;
+            excludedTags.push(clean);
+            renderTags();
+            syncExclusions();
+        }
+
+        function removeTag(index) {
+            excludedTags.splice(index, 1);
+            renderTags();
+            syncExclusions();
+        }
+
+        function renderTags() {
+            const container = document.getElementById('tag-container');
+            const input = document.getElementById('tag-input');
+
+            container.querySelectorAll('.tag-pill').forEach(el => el.remove());
+
+            excludedTags.forEach((tag, i) => {
+                const pill = document.createElement('span');
+                pill.className = 'tag-pill slide-in inline-flex items-center gap-1 bg-gray-100 text-gray-700 border border-gray-200 rounded-full px-2.5 py-0.5 text-xs font-mono';
+                pill.innerHTML = `${esc(tag)}<button type="button" onclick="removeTag(${i})" class="ml-0.5 text-gray-400 hover:text-gray-700 transition-colors">&times;</button>`;
+                container.insertBefore(pill, input);
+            });
+        }
+
+        // ── Notifications ──
+
+        async function loadChannels() {
+            const channels = await api('GET', '/api/notifications');
+            const list = document.getElementById('channels-list');
+            const empty = document.getElementById('channels-empty');
+
+            if (!channels || channels.length === 0) {
+                list.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            list.innerHTML = channels.map(c => `
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 flex items-center justify-between hover:border-gray-300 transition-colors">
+                    <div>
+                        <span class="inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-700">${esc(c.type)}</span>
+                        <span class="text-gray-500 ml-2">${c.enabled ? 'Enabled' : 'Disabled'}</span>
+                        ${c.pushoverConfigured ? '<span class="text-gray-500 ml-2">Pushover configured</span>' : ''}
+                        ${c.ntfyTopic ? '<span class="text-gray-500 ml-2">' + esc(c.ntfyTopic) + '</span>' : ''}
+                    </div>
+                    <button data-channel-id="${esc(c.id)}" class="delete-channel-btn text-gray-400 hover:text-red-600 transition-colors">Remove</button>
+                </div>
+            `).join('');
+            list.querySelectorAll('.delete-channel-btn').forEach(btn => {
+                btn.addEventListener('click', () => deleteChannel(btn.dataset.channelId));
+            });
+        }
+
+        function showAddChannel() { document.getElementById('add-channel-form').classList.remove('hidden'); }
+        function hideAddChannel() { document.getElementById('add-channel-form').classList.add('hidden'); }
+
+        function toggleChannelFields() {
+            const type = document.getElementById('new-channel-type').value;
+            document.getElementById('slack-fields').classList.toggle('hidden', type !== 'Slack');
+            document.getElementById('pushover-fields').classList.toggle('hidden', type !== 'Pushover');
+            document.getElementById('ntfy-fields').classList.toggle('hidden', type !== 'Ntfy');
+        }
+
+        async function addChannel() {
+            const type = document.getElementById('new-channel-type').value;
+            const channel = { type, enabled: true };
+            if (type === 'Slack') {
+                channel.slackWebhookUrl = document.getElementById('new-slack-url').value;
+            } else if (type === 'Pushover') {
+                channel.pushoverApiToken = document.getElementById('new-pushover-token').value;
+                channel.pushoverUserKey = document.getElementById('new-pushover-user').value;
+            } else if (type === 'Ntfy') {
+                channel.ntfyTopic = document.getElementById('new-ntfy-topic').value;
+            }
+            const result = await apiWrite('POST', '/api/notifications', channel);
+            if (!result.ok) return;
+            hideAddChannel();
+            loadChannels();
+        }
+
+        async function deleteChannel(id) {
+            const result = await apiWrite('DELETE', '/api/notifications/' + id);
+            if (result.ok) loadChannels();
+        }
+
+        async function testNotifications() {
+            const result = await apiWrite('POST', '/api/notifications/test');
+            if (result.ok) showToast('Test notifications sent');
+        }
+
+        // ── Utilities ──
+
+        function fmtDateTime(d, { seconds = false, year = false } = {}) {
+            const opts = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true };
+            if (seconds) opts.second = '2-digit';
+            if (year) opts.year = 'numeric';
+            const parts = new Intl.DateTimeFormat(undefined, opts).formatToParts(d);
+            let result = '';
+            for (let i = 0; i < parts.length; i++) {
+                const part = parts[i];
+                if (part.type === 'literal' && parts[i + 1]?.type === 'dayPeriod') continue;
+                result += part.type === 'dayPeriod' ? part.value.toLowerCase() : part.value;
+            }
+            return result;
+        }
+
+        function timeAgo(date) {
+            const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+            if (seconds < 60) return seconds + 's ago';
+            if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+            if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
+            return Math.floor(seconds / 86400) + 'd ago';
+        }
+
+        // Escape HTML special characters so untrusted strings are safe to insert via innerHTML.
+        // & first (so we don't double-encode), then < > " ' — the five characters that can break
+        // out of HTML text content or attribute values.
+        function esc(str) {
+            if (!str) return '';
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        // ── Init ──
+        loadDashboard();
+        connectStream();
+    </script>
+</body>
+</html>

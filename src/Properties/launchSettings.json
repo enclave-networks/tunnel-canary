@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "tunnel-canary": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:9090"
+    }
+  }
+}

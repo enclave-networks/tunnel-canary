@@ -1,0 +1,55 @@
+services:
+  tunnel-canary:
+    image: ghcr.io/enclave-networks/tunnel-canary/tunnel-canary
+    build: .
+    container_name: tunnel-canary
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    # The app manages the sibling 'enclave' container via the mounted Docker
+    # socket. The container runs as a non-root user, so it needs to be in the
+    # group that owns /var/run/docker.sock on the host. That GID differs
+    # across environments:
+    #
+    #   - Docker Desktop (Windows/macOS): socket is owned by root, GID 0
+    #   - Linux (Debian/Ubuntu): socket is owned by the 'docker' group,
+    #     typically GID 999 or 998 depending on distro
+    #
+    # The default here is 0 (Docker Desktop). On Linux, find the correct GID
+    # and pass it as an environment variable:
+    #
+    #   DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) docker compose up -d
+    #
+    # If the GID is wrong the app will start but every check cycle will fail
+    # with "Docker daemon access denied" in the dashboard.
+    group_add:
+      - ${DOCKER_GID:-0}
+    environment:
+      - ASPNETCORE_URLS=http://+:9090
+      - EXCLUDED_SYSTEM_IDS=${EXCLUDED_SYSTEM_IDS:-}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
+      - PUSHOVER_API_TOKEN=${PUSHOVER_API_TOKEN:-}
+      - PUSHOVER_USER_KEY=${PUSHOVER_USER_KEY:-}
+      - NTFY_TOPIC=${NTFY_TOPIC:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - tunnel-canary-data:/app/data
+
+  enclave:
+    image: enclavenetworks/enclave:unstable
+    container_name: enclave
+    network_mode: host
+    restart: "no"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    environment:
+      - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_ENROLMENT_KEY}
+      - ENCLAVE_LOG_LEVEL=debug
+    volumes:
+      - enclave-config:/etc/enclave
+
+volumes:
+  tunnel-canary-data:
+  enclave-config:
