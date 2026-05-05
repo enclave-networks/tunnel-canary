@@ -3,7 +3,7 @@ services:
     image: ghcr.io/enclave-networks/tunnel-canary/tunnel-canary
     container_name: tunnel-canary
     restart: unless-stopped
-    # The app manages the sibling 'enclave' container via the mounted Docker
+    # The app manages the enclave-probe container via the mounted Docker
     # socket. The container runs as a non-root user, so it needs to be in the
     # group that owns /var/run/docker.sock on the host. That GID differs
     # across environments:
@@ -35,7 +35,6 @@ services:
   enclave-access:
     image: enclavenetworks/enclave:unstable
     container_name: enclave-access
-    hostname: tunnel-canary-access
     network_mode: service:tunnel-canary
     restart: "no"
     cap_add:
@@ -50,7 +49,6 @@ services:
   enclave-probe:
     image: enclavenetworks/enclave:unstable
     container_name: enclave-probe
-    hostname: tunnel-canary-probe
     network_mode: host
     restart: "no"
     cap_add:

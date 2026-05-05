@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 WORKDIR /app
 COPY --from=build /out .
 RUN mkdir -p /app/data && chown -R ubuntu:ubuntu /app
+RUN setcap cap_net_bind_service=+ep /usr/share/dotnet/dotnet
 
 # Run as non-root so that the group_add in docker-compose.yml can grant
 # Docker socket access as a supplementary group. The aspnet:10.0 base
