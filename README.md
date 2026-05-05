@@ -9,7 +9,12 @@ cp .env.example .env    # copy and edit with your values
 docker compose up -d
 ```
 
-The dashboard is available at `http://<host>:9090`.
+The stack runs two Enclave containers:
+
+- **enclave-access** — provides persistent access to the dashboard via Enclave. Shares the tunnel-canary container's network namespace using `network_mode: service:tunnel-canary`, so no ports are exposed to the host.
+- **enclave-probe** — cycled by tunnel-canary during each health check (start, monitor, stop). Runs on the host network.
+
+The dashboard is accessible via the enclave-access container at `http://<enclave-access-ip>`.
 
 ## Configuration
 
@@ -19,7 +24,8 @@ All configuration is via environment variables in `.env`. The dashboard also pro
 
 | Variable | Description |
 |----------|-------------|
-| `ENCLAVE_ENROLMENT_KEY` | Enrolment key for the Enclave container. The enrolled identity determines which peers are monitored. |
+| `ENCLAVE_ACCESS_ENROLMENT_KEY` | Enrolment key for the access container. This identity provides persistent Enclave access to the dashboard. |
+| `ENCLAVE_PROBE_ENROLMENT_KEY` | Enrolment key for the probe container. This identity is cycled during each health check, and the peers in its policy determine which connections are monitored. |
 
 ### Optional
 

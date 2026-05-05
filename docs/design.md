@@ -10,15 +10,29 @@ The API has no built-in authentication. It is expected to be deployed behind a r
 
 Notification channel secrets (Slack webhook URLs, Pushover API tokens) are stored in plain text in `data/state.json`. This is a deliberate simplicity trade-off for a single-purpose appliance. Protect the data volume accordingly.
 
-## Enclave config volume
+## Two Enclave containers
 
-The `enclave-config` Docker volume persists the Enclave agent identity at `/etc/enclave`. Once enrolled, the agent is bound to that identity. If you change `ENCLAVE_ENROLMENT_KEY`, the existing volume must be removed to force re-enrolment:
+The stack runs two separate Enclave containers with distinct roles:
+
+- **enclave-access** shares the tunnel-canary container's network namespace (`network_mode: service:tunnel-canary`), providing persistent access to the dashboard via Enclave on port 80. No ports are exposed to the host.
+- **enclave-probe** runs on the host network (`network_mode: host`) and is cycled by tunnel-canary during each health check. The peers in its policy determine which connections are monitored.
+
+Each container has its own enrolment key, config volume, and identity.
+
+## Enclave config volumes
+
+Each Enclave container persists its identity in a separate Docker volume (`enclave-access-config` and `enclave-probe-config`) at `/etc/enclave`. Once enrolled, the agent is bound to that identity. If you change an enrolment key, the corresponding volume must be removed to force re-enrolment:
 
 ```bash
 docker compose down
-docker volume rm tunnel-canary_enclave-config
+docker volume rm tunnel-canary_enclave-access-config
+docker volume rm tunnel-canary_enclave-probe-config
 docker compose up -d
 ```
+
+## CalVer versioning
+
+Releases use calendar versioning: `YYYY.M.D.<build>` (e.g. `2026.5.5.12`). The version is set at Docker build time via the `VERSION` build arg, baked into the assembly as `InformationalVersion`, and displayed in the dashboard header. Local builds default to `0.0.0-dev`.
 
 ## Single last result (no history)
 

@@ -4,8 +4,6 @@ services:
     build: .
     container_name: tunnel-canary
     restart: unless-stopped
-    ports:
-      - "9090:9090"
     # The app manages the sibling 'enclave' container via the mounted Docker
     # socket. The container runs as a non-root user, so it needs to be in the
     # group that owns /var/run/docker.sock on the host. That GID differs
@@ -25,7 +23,7 @@ services:
     group_add:
       - ${DOCKER_GID:-0}
     environment:
-      - ASPNETCORE_URLS=http://+:9090
+      - ASPNETCORE_URLS=http://+:80
       - EXCLUDED_SYSTEM_IDS=${EXCLUDED_SYSTEM_IDS:-}
       - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
       - PUSHOVER_API_TOKEN=${PUSHOVER_API_TOKEN:-}
@@ -35,9 +33,25 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - tunnel-canary-data:/app/data
 
-  enclave:
+  enclave-access:
     image: enclavenetworks/enclave:unstable
-    container_name: enclave
+    container_name: enclave-access
+    hostname: tunnel-canary-access
+    network_mode: service:tunnel-canary
+    restart: "no"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    environment:
+      - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_ACCESS_ENROLMENT_KEY}
+    volumes:
+      - enclave-access-config:/etc/enclave
+
+  enclave-probe:
+    image: enclavenetworks/enclave:unstable
+    container_name: enclave-probe
+    hostname: tunnel-canary-probe
     network_mode: host
     restart: "no"
     cap_add:
@@ -45,11 +59,12 @@ services:
     devices:
       - /dev/net/tun
     environment:
-      - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_ENROLMENT_KEY}
+      - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_PROBE_ENROLMENT_KEY}
       - ENCLAVE_LOG_LEVEL=debug
     volumes:
-      - enclave-config:/etc/enclave
+      - enclave-probe-config:/etc/enclave
 
 volumes:
   tunnel-canary-data:
-  enclave-config:
+  enclave-access-config:
+  enclave-probe-config:

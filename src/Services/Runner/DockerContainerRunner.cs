@@ -8,7 +8,7 @@ namespace TunnelCanary.Services.Runner;
 
 public class DockerContainerRunner : IContainerRunner
 {
-    internal const string ContainerName = "enclave";
+    internal const string ContainerName = "enclave-probe";
 
     private const int MonitoringDurationSeconds = 45;
     private const int PollIntervalSeconds = 1;

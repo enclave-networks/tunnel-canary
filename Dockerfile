@@ -29,9 +29,9 @@ RUN mkdir -p /app/data && chown -R ubuntu:ubuntu /app
 # image ships 'ubuntu' at UID/GID 1000.
 USER ubuntu
 
-EXPOSE 9090
+EXPOSE 80
 
 HEALTHCHECK --timeout=5s --start-period=30s \
-    CMD curl -f --silent http://localhost:9090/health || exit 1
+    CMD curl -f --silent http://localhost:80/health || exit 1
 
 ENTRYPOINT ["dotnet", "tunnel-canary.dll"]
