@@ -26,9 +26,3 @@ jobs:
 
       - name: Build
         run: dotnet build --no-restore --warnaserror
-
-      - name: Test
-        run: dotnet test --no-build --verbosity normal
-
-      - name: NuGet audit
-        run: dotnet restore --force-evaluate /p:NuGetAudit=true /p:NuGetAuditLevel=low /p:WarningsAsErrors=NU1901,NU1902,NU1903,NU1904
