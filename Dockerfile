@@ -8,9 +8,10 @@ WORKDIR /src
 COPY src/tunnel-canary.csproj .
 RUN dotnet restore
 
+ARG VERSION=0.0.0-dev
 COPY src/ ./
 RUN tailwindcss -i wwwroot/css/input.css -o wwwroot/css/site.css --minify
-RUN dotnet publish -c Release -o /out
+RUN dotnet publish -c Release -o /out -p:InformationalVersion=$VERSION
 
 # ===================
 

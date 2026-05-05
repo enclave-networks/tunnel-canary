@@ -19,13 +19,9 @@ button { cursor: pointer; }
 </head>
 <body class="bg-white text-gray-800 text-xs min-h-screen">
     <div id="app" class="max-w-6xl mx-auto px-4 py-8">
-        <header class="mb-8 flex items-center gap-3">
-            <div>
-                <h1 class="text-base text-gray-900 flex items-center gap-3">
-                    Tunnel Canary
-                </h1>
-
-            </div>
+        <header class="mb-8 flex items-center justify-between">
+            <h1 class="text-base text-gray-900">Tunnel Canary</h1>
+            <span class="text-xs text-gray-400"><span id="uptime-label"></span> <span class="text-gray-300">|</span> <span id="version-label"></span></span>
         </header>
 
         <nav class="flex gap-1 mb-6 border-b border-gray-200" role="tablist">
@@ -654,6 +650,26 @@ button { cursor: pointer; }
         // ── Init ──
         loadDashboard();
         connectStream();
+        api('GET', '/api/version').then(v => {
+            if (!v) return;
+            document.getElementById('version-label').textContent = v.version;
+            const started = new Date(v.startedAt);
+            function updateUptime() {
+                const s = Math.floor((Date.now() - started.getTime()) / 1000);
+                const d = Math.floor(s / 86400);
+                const h = Math.floor((s % 86400) / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const sec = s % 60;
+                const parts = [];
+                if (d > 0) parts.push(d + 'd');
+                if (h > 0) parts.push(h + 'h');
+                parts.push(m + 'm');
+                parts.push(sec + 's');
+                document.getElementById('uptime-label').textContent = 'up ' + parts.join(' ');
+            }
+            updateUptime();
+            setInterval(updateUptime, 1000);
+        });
     </script>
 </body>
 </html>

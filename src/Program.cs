@@ -1,3 +1,4 @@
+using System.Reflection;
 using Docker.DotNet;
 using TunnelCanary.Api;
 using TunnelCanary.Configuration;
@@ -55,6 +56,13 @@ public class Program
         app.UseStaticFiles();
 
         app.MapGet("/health", () => Results.Ok());
+        var startedAt = DateTime.UtcNow;
+        app.MapGet("/api/version", () => Results.Ok(new
+        {
+            version = typeof(Program).Assembly
+                .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+            startedAt
+        }));
 
         app.MapCheckApi();
         app.MapCheckResultApi();
