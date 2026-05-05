@@ -1,7 +1,6 @@
 services:
   tunnel-canary:
     image: ghcr.io/enclave-networks/tunnel-canary/tunnel-canary
-    build: .
     container_name: tunnel-canary
     restart: unless-stopped
     # The app manages the sibling 'enclave' container via the mounted Docker
@@ -31,7 +30,7 @@ services:
       - NTFY_TOPIC=${NTFY_TOPIC:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - tunnel-canary-data:/app/data
+      - tunnel-canary:/app/data
 
   enclave-access:
     image: enclavenetworks/enclave:unstable
@@ -46,7 +45,7 @@ services:
     environment:
       - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_ACCESS_ENROLMENT_KEY}
     volumes:
-      - enclave-access-config:/etc/enclave
+      - tunnel-canary-enclave-access:/etc/enclave
 
   enclave-probe:
     image: enclavenetworks/enclave:unstable
@@ -62,9 +61,9 @@ services:
       - ENCLAVE_ENROLMENT_KEY=${ENCLAVE_PROBE_ENROLMENT_KEY}
       - ENCLAVE_LOG_LEVEL=debug
     volumes:
-      - enclave-probe-config:/etc/enclave
+      - tunnel-canary-enclave-probe:/etc/enclave
 
 volumes:
-  tunnel-canary-data:
-  enclave-access-config:
-  enclave-probe-config:
+  tunnel-canary:
+  tunnel-canary-enclave-access:
+  tunnel-canary-enclave-probe:

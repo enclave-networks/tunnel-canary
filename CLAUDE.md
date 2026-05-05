@@ -7,7 +7,8 @@
 ```bash
 dotnet build --warnaserror        # build
 dotnet test                       # test (no test project yet)
-docker compose up -d              # run with sidecar enclave container
+docker build -t ghcr.io/enclave-networks/tunnel-canary/tunnel-canary .  # build docker image locally
+docker compose up -d              # run the stack
 ```
 
 ## Project Layout

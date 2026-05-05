@@ -21,12 +21,12 @@ Each container has its own enrolment key, config volume, and identity.
 
 ## Enclave config volumes
 
-Each Enclave container persists its identity in a separate Docker volume (`enclave-access-config` and `enclave-probe-config`) at `/etc/enclave`. Once enrolled, the agent is bound to that identity. If you change an enrolment key, the corresponding volume must be removed to force re-enrolment:
+Each Enclave container persists its identity in a separate Docker volume (`tunnel-canary-enclave-access` and `tunnel-canary-enclave-probe`) at `/etc/enclave`. Once enrolled, the agent is bound to that identity. If you change an enrolment key, the corresponding volume must be removed to force re-enrolment:
 
 ```bash
 docker compose down
-docker volume rm tunnel-canary_enclave-access-config
-docker volume rm tunnel-canary_enclave-probe-config
+docker volume rm tunnel-canary_tunnel-canary-enclave-access
+docker volume rm tunnel-canary_tunnel-canary-enclave-probe
 docker compose up -d
 ```
 
