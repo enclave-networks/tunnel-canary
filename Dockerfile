@@ -19,11 +19,11 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 
 ENV DOTNET_EnableDiagnostics=0
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl libcap2-bin && rm -rf /var/lib/apt/lists/* \
+    && setcap cap_net_bind_service=+ep /usr/share/dotnet/dotnet
 WORKDIR /app
 COPY --from=build /out .
 RUN mkdir -p /app/data && chown -R ubuntu:ubuntu /app
-RUN setcap cap_net_bind_service=+ep /usr/share/dotnet/dotnet
 
 # Run as non-root so that the group_add in docker-compose.yml can grant
 # Docker socket access as a supplementary group. The aspnet:10.0 base
