@@ -407,8 +407,14 @@ public class DockerContainerRunner : IContainerRunner
             var inspect = await _docker.Exec.InspectContainerExecAsync(exec.ID, ct);
             if (inspect.ExitCode != 0)
             {
-                _logger.LogWarning("enclave status exited with code {ExitCode}, stderr: {Stderr}", inspect.ExitCode, stderr);
-                return (null, $"enclave status exited with code {inspect.ExitCode}: {stderr}");
+                var detail = !string.IsNullOrWhiteSpace(stderr) ? stderr
+                    : !string.IsNullOrWhiteSpace(stdout) ? stdout
+                    : "(no output)";
+
+                _logger.LogWarning("enclave status exited with code {ExitCode}, stderr: {Stderr}, stdout: {Stdout}",
+                    inspect.ExitCode, stderr, stdout);
+
+                return (null, $"enclave status exited with code {inspect.ExitCode}: {detail}");
             }
 
             return (stdout, null);
