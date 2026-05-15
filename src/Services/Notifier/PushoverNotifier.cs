@@ -49,14 +49,25 @@ public class PushoverNotifier
 
     private async Task PostAsync(NotificationChannel channel, string title, string message, int priority, CancellationToken ct)
     {
-        var payload = JsonSerializer.Serialize(new
-        {
-            token = channel.PushoverApiToken,
-            user = channel.PushoverUserKey,
-            title,
-            message,
-            priority
-        });
+        var payload = priority >= 2
+            ? JsonSerializer.Serialize(new
+            {
+                token = channel.PushoverApiToken,
+                user = channel.PushoverUserKey,
+                title,
+                message,
+                priority,
+                retry = 300,
+                expire = 3600
+            })
+            : JsonSerializer.Serialize(new
+            {
+                token = channel.PushoverApiToken,
+                user = channel.PushoverUserKey,
+                title,
+                message,
+                priority
+            });
 
         var content = new StringContent(payload, Encoding.UTF8, "application/json");
         using var http = _httpFactory.CreateClient();
