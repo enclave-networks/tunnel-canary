@@ -173,13 +173,10 @@ public class CheckOrchestrator
                 {
                     component.Health = ComponentHealth.Healthy;
 
-                    var prefix = string.Equals(component.Type, "DiscoveryService", StringComparison.OrdinalIgnoreCase)
-                        ? "Discovery Service " : "";
-
                     recoveryFindings.Add(new CheckFinding
                     {
                         Severity = CheckSeverity.Info,
-                        Message = $"{prefix}{component.Label} recovered",
+                        Message = $"{component.DisplayLabel} recovered",
                         PeerName = component.SystemId,
                         Timestamp = _timeProvider.GetUtcNow().UtcDateTime
                     });
@@ -197,24 +194,24 @@ public class CheckOrchestrator
 
         foreach (var id in departedIds)
         {
-            var component = _status.Components[id];
+            if (!_status.Components.TryGetValue(id, out var component))
+            {
+                continue;
+            }
 
             if (component.Health == ComponentHealth.Unhealthy)
             {
-                var prefix = string.Equals(component.Type, "DiscoveryService", StringComparison.OrdinalIgnoreCase)
-                    ? "Discovery Service " : "";
-
                 recoveryFindings.Add(new CheckFinding
                 {
                     Severity = CheckSeverity.Info,
-                    Message = $"{prefix}{component.Label} departed monitoring",
+                    Message = $"{component.DisplayLabel} departed monitoring",
                     PeerName = component.SystemId,
                     Timestamp = _timeProvider.GetUtcNow().UtcDateTime
                 });
             }
 
             _logger.LogInformation("Component departed monitoring: {Label}", component.Label);
-            _status.Components.Remove(id);
+            _status.Components.TryRemove(id, out _);
         }
 
         var newFailureFindings = result.Findings
@@ -270,20 +267,27 @@ public class CheckOrchestrator
         bool isRecovery,
         CancellationToken ct)
     {
-        var allFindings = result.Findings;
-        result.Findings = findings;
-        result.IsRecovery = isRecovery;
+        var notification = new CheckResult
+        {
+            Id = result.Id,
+            Timestamp = result.Timestamp,
+            Findings = findings,
+            RawStatusJson = result.RawStatusJson,
+            Error = result.Error,
+            ConnectedPeerCount = result.ConnectedPeerCount,
+            TotalPeerCount = result.TotalPeerCount,
+            DiscoveryServiceConnected = result.DiscoveryServiceConnected,
+            IsRecovery = isRecovery
+        };
 
         try
         {
-            await _notifier.NotifyAsync(result, ct);
+            await _notifier.NotifyAsync(notification, ct);
             result.NotificationSent = true;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to send {Type} notification", isRecovery ? "recovery" : "alert");
         }
-
-        result.Findings = allFindings;
     }
 }

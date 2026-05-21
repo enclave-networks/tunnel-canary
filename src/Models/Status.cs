@@ -9,7 +9,7 @@ public class Status
 
     public StatusSnapshot Current => _snapshot;
 
-    public Dictionary<string, MonitoredComponent> Components { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public ConcurrentDictionary<string, MonitoredComponent> Components { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool InfrastructureAlerted { get; set; }
 
