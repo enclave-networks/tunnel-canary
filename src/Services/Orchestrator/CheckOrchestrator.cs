@@ -13,6 +13,7 @@ public class CheckOrchestrator
     private readonly INotifier _notifier;
     private readonly JsonStateStore _store;
     private readonly Status _status;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<CheckOrchestrator> _logger;
 
     public CheckOrchestrator(
@@ -21,6 +22,7 @@ public class CheckOrchestrator
         INotifier notifier,
         JsonStateStore store,
         Status status,
+        TimeProvider timeProvider,
         ILogger<CheckOrchestrator> logger)
     {
         _runner = runner;
@@ -28,6 +30,7 @@ public class CheckOrchestrator
         _notifier = notifier;
         _store = store;
         _status = status;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -76,59 +79,211 @@ public class CheckOrchestrator
             }
         }
 
-        var summary = result.Error ?? string.Join("; ", result.Findings.Select(f => f.Message));
+        // Infrastructure errors (container runner failures, no status data) prevent us from
+        // seeing peer state, so handle them before peer reconciliation.
+        var infrastructureFindings = result.Findings
+            .Where(f => f.Severity >= CheckSeverity.Warning && f.PeerName == null)
+            .ToList();
 
-        if (!result.Success)
+        if (infrastructureFindings.Count > 0)
         {
-            if (!_status.AlertSuppressed)
+            if (!_status.InfrastructureAlerted)
             {
-                _logger.LogWarning("Check failed — {Summary}", summary);
-                _logger.LogWarning("Sending alert notification");
+                _logger.LogWarning("Infrastructure failure: {Summary}",
+                    string.Join("; ", infrastructureFindings.Select(f => f.Message)));
 
-                try
-                {
-                    await _notifier.NotifyAsync(result, ct);
-                    result.NotificationSent = true;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send notifications");
-                }
-
-                _status.AlertSuppressed = true;
+                _status.InfrastructureAlerted = true;
+                await DispatchNotificationAsync(result, infrastructureFindings, isRecovery: false, ct);
             }
             else
             {
-                _logger.LogWarning("Check failed — notification suppressed until recovery. Error: {Error}", summary);
+                _logger.LogWarning("Infrastructure failure — notification suppressed until recovery");
+            }
+
+            _status.LastResult = result;
+            return result;
+        }
+
+        var recoveryFindings = new List<CheckFinding>();
+
+        if (_status.InfrastructureAlerted)
+        {
+            _status.InfrastructureAlerted = false;
+
+            recoveryFindings.Add(new CheckFinding
+            {
+                Severity = CheckSeverity.Info,
+                Message = "Infrastructure recovered",
+                Timestamp = _timeProvider.GetUtcNow().UtcDateTime
+            });
+
+            _logger.LogDebug("Infrastructure recovered");
+        }
+
+        var visiblePeers = _status.Peers.Where(p => !p.Excluded).ToList();
+
+        var failingPeerIds = result.Findings
+            .Where(f => f.Severity >= CheckSeverity.Warning && f.PeerName != null)
+            .Select(f => f.PeerName!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var visibleIds = visiblePeers
+            .Select(p => p.SystemId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var newFailureIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var continuingIds = new List<string>();
+
+        foreach (var peer in visiblePeers)
+        {
+            var isUnhealthy = failingPeerIds.Contains(peer.SystemId);
+
+            var label = string.IsNullOrWhiteSpace(peer.Name)
+                ? peer.SystemId
+                : $"{peer.Name} ({peer.SystemId})";
+
+            if (!_status.Components.TryGetValue(peer.SystemId, out var component))
+            {
+                component = new MonitoredComponent
+                {
+                    SystemId = peer.SystemId,
+                    Label = label,
+                    Type = peer.Type,
+                    Health = isUnhealthy ? ComponentHealth.Unhealthy : ComponentHealth.Healthy
+                };
+
+                _status.Components[peer.SystemId] = component;
+
+                if (isUnhealthy)
+                {
+                    newFailureIds.Add(peer.SystemId);
+                }
+            }
+            else
+            {
+                component.Label = label;
+                component.Type = peer.Type;
+
+                if (isUnhealthy && component.Health == ComponentHealth.Healthy)
+                {
+                    component.Health = ComponentHealth.Unhealthy;
+                    newFailureIds.Add(peer.SystemId);
+                }
+                else if (!isUnhealthy && component.Health == ComponentHealth.Unhealthy)
+                {
+                    component.Health = ComponentHealth.Healthy;
+
+                    var prefix = string.Equals(component.Type, "DiscoveryService", StringComparison.OrdinalIgnoreCase)
+                        ? "Discovery Service " : "";
+
+                    recoveryFindings.Add(new CheckFinding
+                    {
+                        Severity = CheckSeverity.Info,
+                        Message = $"{prefix}{component.Label} recovered",
+                        PeerName = component.SystemId,
+                        Timestamp = _timeProvider.GetUtcNow().UtcDateTime
+                    });
+                }
+                else if (isUnhealthy)
+                {
+                    continuingIds.Add(peer.SystemId);
+                }
             }
         }
-        else
+
+        var departedIds = _status.Components.Keys
+            .Where(id => !visibleIds.Contains(id))
+            .ToList();
+
+        foreach (var id in departedIds)
         {
-            if (_status.AlertSuppressed)
-            {
-                _logger.LogDebug("Check passed — {Count} peers up, sending recovery notification", result.ConnectedPeerCount);
-                result.IsRecovery = true;
+            var component = _status.Components[id];
 
-                try
-                {
-                    await _notifier.NotifyAsync(result, ct);
-                    result.NotificationSent = true;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send recovery notification");
-                }
-
-                _status.AlertSuppressed = false;
-            }
-            else
+            if (component.Health == ComponentHealth.Unhealthy)
             {
-                _logger.LogDebug("Check passed — {Count} peers up", result.ConnectedPeerCount);
+                var prefix = string.Equals(component.Type, "DiscoveryService", StringComparison.OrdinalIgnoreCase)
+                    ? "Discovery Service " : "";
+
+                recoveryFindings.Add(new CheckFinding
+                {
+                    Severity = CheckSeverity.Info,
+                    Message = $"{prefix}{component.Label} departed monitoring",
+                    PeerName = component.SystemId,
+                    Timestamp = _timeProvider.GetUtcNow().UtcDateTime
+                });
             }
+
+            _logger.LogInformation("Component departed monitoring: {Label}", component.Label);
+            _status.Components.Remove(id);
+        }
+
+        var newFailureFindings = result.Findings
+            .Where(f => f.Severity >= CheckSeverity.Warning && f.PeerName != null)
+            .Where(f => newFailureIds.Contains(f.PeerName!))
+            .ToList();
+
+        if (newFailureFindings.Count > 0)
+        {
+            var summary = string.Join("; ", newFailureFindings.Select(f => f.Message));
+            _logger.LogWarning("Check failed — new failures: {Summary}", summary);
+        }
+
+        if (continuingIds.Count > 0)
+        {
+            _logger.LogWarning(
+                "Check failed — notification suppressed for {Count} component(s) until recovery: {Components}",
+                continuingIds.Count,
+                string.Join(", ", continuingIds));
+        }
+
+        if (recoveryFindings.Count > 0)
+        {
+            _logger.LogDebug("Components recovered or departed: {Components}",
+                string.Join(", ", recoveryFindings.Select(f => f.Message)));
+        }
+
+        if (failingPeerIds.Count == 0 && recoveryFindings.Count == 0)
+        {
+            _logger.LogDebug("Check passed — {Count} peers up", result.ConnectedPeerCount);
+        }
+
+        if (newFailureFindings.Count > 0)
+        {
+            _logger.LogWarning("Sending alert notification for {Count} component(s)", newFailureFindings.Count);
+            await DispatchNotificationAsync(result, newFailureFindings, isRecovery: false, ct);
+        }
+
+        if (recoveryFindings.Count > 0)
+        {
+            _logger.LogDebug("Sending recovery notification for {Count} component(s)", recoveryFindings.Count);
+            await DispatchNotificationAsync(result, recoveryFindings, isRecovery: true, ct);
         }
 
         _status.LastResult = result;
 
         return result;
+    }
+
+    private async Task DispatchNotificationAsync(
+        CheckResult result,
+        List<CheckFinding> findings,
+        bool isRecovery,
+        CancellationToken ct)
+    {
+        var allFindings = result.Findings;
+        result.Findings = findings;
+        result.IsRecovery = isRecovery;
+
+        try
+        {
+            await _notifier.NotifyAsync(result, ct);
+            result.NotificationSent = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send {Type} notification", isRecovery ? "recovery" : "alert");
+        }
+
+        result.Findings = allFindings;
     }
 }

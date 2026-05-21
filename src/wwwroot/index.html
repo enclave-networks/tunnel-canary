@@ -378,7 +378,7 @@ button { cursor: pointer; }
                 container.innerHTML = reversed.map(l => {
                     const d = new Date(l.timestamp);
                     const ts = fmtDateTime(d, { seconds: true });
-                    return `<div class="flex"><span class="text-gray-400 shrink-0 mr-3">[${esc(ts)}]</span><span>${esc(l.message)}</span></div>`;
+                    return `<div class="flex"><span class="text-gray-400 shrink-0 mr-3 font-mono tabular-nums">[${esc(ts)}]</span><span>${esc(l.message)}</span></div>`;
                 }).join('');
             } else {
                 const newEntries = reversed.filter(l => l.timestamp > lastRenderedLogTs);
@@ -389,7 +389,7 @@ button { cursor: pointer; }
                     const div = document.createElement('div');
                     div.className = 'flex';
                     const span1 = document.createElement('span');
-                    span1.className = 'text-gray-400 shrink-0 mr-3';
+                    span1.className = 'text-gray-400 shrink-0 mr-3 font-mono tabular-nums';
                     span1.textContent = '[' + ts + ']';
                     const span2 = document.createElement('span');
                     span2.textContent = l.message;

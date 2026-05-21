@@ -7,6 +7,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "tunnel-canary", "src\tunnel-canary.csproj", "{925011AB-78B2-4A93-AE2F-F86396606A61}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "tunnel-canary-tests", "tests\tunnel-canary-tests\tunnel-canary-tests.csproj", "{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -29,11 +33,24 @@ Global
 		{925011AB-78B2-4A93-AE2F-F86396606A61}.Release|x64.Build.0 = Release|Any CPU
 		{925011AB-78B2-4A93-AE2F-F86396606A61}.Release|x86.ActiveCfg = Release|Any CPU
 		{925011AB-78B2-4A93-AE2F-F86396606A61}.Release|x86.Build.0 = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|x64.Build.0 = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Debug|x86.Build.0 = Debug|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|x64.ActiveCfg = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|x64.Build.0 = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|x86.ActiveCfg = Release|Any CPU
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{925011AB-78B2-4A93-AE2F-F86396606A61} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{1434B8AB-025A-47F4-B3EF-CEF1C1CF4AE3} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

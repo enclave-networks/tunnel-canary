@@ -9,7 +9,9 @@ public class Status
 
     public StatusSnapshot Current => _snapshot;
 
-    public bool AlertSuppressed { get; set; }
+    public Dictionary<string, MonitoredComponent> Components { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool InfrastructureAlerted { get; set; }
 
     public CheckResult? LastResult { get; set; }
 

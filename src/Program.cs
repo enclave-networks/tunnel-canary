@@ -46,6 +46,7 @@ public class Program
         builder.Services.AddSingleton<NtfyNotifier>();
         builder.Services.AddSingleton<INotifier, CompositeNotifier>();
 
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<CheckOrchestrator>();
 
         builder.Services.AddSingleton<CheckSchedulerService>();
