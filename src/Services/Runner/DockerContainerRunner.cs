@@ -407,6 +407,41 @@ public class DockerContainerRunner : IContainerRunner
             var inspect = await _docker.Exec.InspectContainerExecAsync(exec.ID, ct);
             if (inspect.ExitCode != 0)
             {
+                var combined = $"{stderr} {stdout}";
+
+                // WORKAROUND — remove once the Enclave heartbeat margin is fixed.
+                //
+                // The Enclave CLI determines whether a profile is "running" by checking a PID
+                // file whose heartbeat timestamp must be within a 20-second staleness window
+                // (PidFile.PermittedDrift). The daemon refreshes this heartbeat every 15 seconds
+                // (PidFile.WriteInterval), leaving only a 5-second margin. Inside a Docker
+                // container, the heartbeat can occasionally fire late — CPU contention, thread
+                // pool scheduling delays, or the chmod fork that runs on every heartbeat write
+                // (PidFileExtensions.Save calls Exec.TouchAndSetUnixFilePermissions before each
+                // File.WriteAllBytes) — causing the PID file to cross the staleness threshold
+                // even though the daemon process is alive and functioning normally.
+                //
+                // When this happens, `enclave status` returns exit code 1 with "There are no
+                // Enclave networks running", which would otherwise be treated as a fatal poll
+                // error that immediately aborts the monitoring loop and fires a critical
+                // infrastructure alert. That's a false alarm — the daemon hasn't crashed, its
+                // heartbeat file just went momentarily stale.
+                //
+                // By returning (null, null) here, we treat this as an empty poll (same as a null
+                // status response) so the monitoring loop keeps polling. If the daemon genuinely
+                // stopped, every subsequent poll will also fail, and the monitoring window will
+                // expire naturally with "Network container did not return status within the
+                // monitoring window" — which is the correct diagnosis for an actual failure.
+                if (combined.Contains("no Enclave networks running", StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogInformation(
+                        "enclave status reports no networks running — likely a transient PID file heartbeat " +
+                        "staleness issue (5-second margin between 15-second write interval and 20-second drift " +
+                        "window), will keep polling");
+
+                    return (null, null);
+                }
+
                 var detail = !string.IsNullOrWhiteSpace(stderr) ? stderr
                     : !string.IsNullOrWhiteSpace(stdout) ? stdout
                     : "(no output)";
