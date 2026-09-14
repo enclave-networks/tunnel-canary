@@ -368,6 +368,34 @@ button { cursor: pointer; }
         }
 
         let lastRenderedLogTs = null;
+        let lastRenderedCheckNumber = null;
+
+        // The activity log is grouped by check cycle: every entry carries the number of the check it was
+        // written during, and a horizontal rule is drawn wherever that number changes between neighbours.
+        // How far back the log reaches is decided solely by the server's retention window (see
+        // Status.LogRetention): the browser mirrors the server's list and drops whatever the server
+        // has aged out, rather than applying a limit of its own.
+        function logEntryElement(l) {
+            const ts = fmtDateTime(new Date(l.timestamp), { seconds: true });
+            const div = document.createElement('div');
+            div.className = 'flex';
+            div.dataset.ts = l.timestamp;
+            const span1 = document.createElement('span');
+            span1.className = 'text-gray-400 shrink-0 mr-3 font-mono tabular-nums';
+            span1.textContent = '[' + ts + ']';
+            const span2 = document.createElement('span');
+            span2.textContent = l.message;
+            div.appendChild(span1);
+            div.appendChild(span2);
+            return div;
+        }
+
+        function logDividerElement() {
+            const hr = document.createElement('hr');
+            hr.className = 'border-gray-200';
+            hr.dataset.divider = 'true';
+            return hr;
+        }
 
         function updateLogs(logs) {
             const container = document.getElementById('log-lines');
@@ -375,32 +403,42 @@ button { cursor: pointer; }
             const reversed = [...logs].reverse();
 
             if (lastRenderedLogTs === null) {
-                container.innerHTML = reversed.map(l => {
-                    const d = new Date(l.timestamp);
-                    const ts = fmtDateTime(d, { seconds: true });
-                    return `<div class="flex"><span class="text-gray-400 shrink-0 mr-3 font-mono tabular-nums">[${esc(ts)}]</span><span>${esc(l.message)}</span></div>`;
-                }).join('');
+                container.replaceChildren();
+                for (let i = 0; i < reversed.length; i++) {
+                    if (i > 0 && reversed[i].checkNumber !== reversed[i - 1].checkNumber) {
+                        container.appendChild(logDividerElement());
+                    }
+                    container.appendChild(logEntryElement(reversed[i]));
+                }
             } else {
                 const newEntries = reversed.filter(l => l.timestamp > lastRenderedLogTs);
                 for (let i = newEntries.length - 1; i >= 0; i--) {
                     const l = newEntries[i];
-                    const d = new Date(l.timestamp);
-                    const ts = fmtDateTime(d, { seconds: true });
-                    const div = document.createElement('div');
-                    div.className = 'flex';
-                    const span1 = document.createElement('span');
-                    span1.className = 'text-gray-400 shrink-0 mr-3 font-mono tabular-nums';
-                    span1.textContent = '[' + ts + ']';
-                    const span2 = document.createElement('span');
-                    span2.textContent = l.message;
-                    div.appendChild(span1);
-                    div.appendChild(span2);
-                    container.insertBefore(div, container.firstChild);
+                    if (lastRenderedCheckNumber !== null && l.checkNumber !== lastRenderedCheckNumber) {
+                        container.insertBefore(logDividerElement(), container.firstChild);
+                    }
+                    container.insertBefore(logEntryElement(l), container.firstChild);
+                    lastRenderedCheckNumber = l.checkNumber;
                 }
-                while (container.children.length > 50) container.removeChild(container.lastChild);
+                // Entries are newest-first in the DOM, so anything older than the oldest entry the server
+                // still holds sits at the bottom and has aged out of the retention window. Dividers carry no
+                // timestamp; one left at the very bottom has nothing beneath it to separate, so it goes too.
+                const oldestKept = reversed.length > 0 ? reversed[reversed.length - 1].timestamp : null;
+                while (container.lastChild) {
+                    const last = container.lastChild;
+                    if (last.dataset.divider) {
+                        container.removeChild(last);
+                        continue;
+                    }
+                    if (oldestKept !== null && last.dataset.ts >= oldestKept) break;
+                    container.removeChild(last);
+                }
             }
 
-            if (reversed.length > 0) lastRenderedLogTs = reversed[0].timestamp;
+            if (reversed.length > 0) {
+                lastRenderedLogTs = reversed[0].timestamp;
+                lastRenderedCheckNumber = reversed[0].checkNumber;
+            }
         }
 
         function resultLevel(r) {

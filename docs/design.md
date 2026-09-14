@@ -38,6 +38,12 @@ Releases use calendar versioning: `YYYY.M.D.<build>` (e.g. `2026.5.5.12`). The v
 
 `AppState.LastResult` only stores the most recent check result. This is intentional — the service is a real-time health signal, not a time-series store. If historical analysis is needed, consume the notification outputs (Slack/Pushover) or add an external log drain.
 
+## Activity log kept for 24 hours, bounded by age only
+
+The dashboard activity log is held in memory on the server and pruned by age, not by entry count. `Status.LogRetention` (24 hours) is the single value that decides how far back the log reaches: the server keeps every entry younger than that, and the browser mirrors the server's list without a limit of its own, dropping entries as the server ages them out. There is deliberately no second cap, because two limits would make it unclear which one was in effect.
+
+The trade-off is that the log has no upper bound on entry count. Every status push over Server-Sent Events carries the whole log, so a failure that logs every second for hours (for example a status poll that keeps failing) makes each push proportionally larger. That is accepted for a single-operator dashboard; if it becomes a problem, the fix is to send log deltas rather than to add a count cap.
+
 ## Server-Sent Events for dashboard updates
 
 The dashboard receives real-time updates via a Server-Sent Events stream (`GET /api/status/stream`) rather than polling. The `Status` singleton notifies a `StatusBroadcast` service on every state change, which signals per-consumer `Channel<byte>` instances. Each SSE connection reads from its own channel and pushes the full status snapshot to the browser. The browser's built-in `EventSource` API handles reconnection automatically.
