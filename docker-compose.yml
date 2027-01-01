@@ -36,7 +36,23 @@ services:
     image: enclavenetworks/enclave:unstable
     container_name: enclave-access
     network_mode: service:tunnel-canary
-    restart: "no"
+    restart: unless-stopped
+    # This container uses tunnel-canary's network. If tunnel-canary restarts
+    # after it, Docker gives tunnel-canary a new network and leaves this
+    # container on the old one, which has no eth0. Enclave then can't reach the
+    # Discovery Service or any DNS server, and it stays that way until this
+    # container restarts too.
+    #
+    # When eth0 is missing, this check stops Enclave (process 1) so that the
+    # restart policy above starts the container again on the new network. It
+    # waits 20 seconds first, because Docker can't start this container while
+    # tunnel-canary is still down, and might not try again. The timeout has to
+    # be longer than that wait.
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q eth0: /proc/net/dev || { sleep 20; kill 1; }"]
+      interval: 30s
+      timeout: 40s
+      retries: 1
     cap_add:
       - NET_ADMIN
     devices:

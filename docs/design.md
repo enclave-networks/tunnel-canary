@@ -19,6 +19,8 @@ The stack runs two separate Enclave containers with distinct roles:
 
 Each container has its own enrolment key, config volume, and identity.
 
+Sharing a network namespace has a catch: if tunnel-canary restarts after enclave-access, Docker leaves enclave-access on the old network, without `eth0`. The health check on enclave-access looks for `eth0` and restarts the container when it is missing, so the order the two containers restart in doesn't matter.
+
 ## Enclave config volumes
 
 Each Enclave container persists its identity in a separate Docker volume (`tunnel-canary-enclave-access` and `tunnel-canary-enclave-probe`) at `/etc/enclave`. Once enrolled, the agent is bound to that identity. If you change an enrolment key, the corresponding volume must be removed to force re-enrolment:
